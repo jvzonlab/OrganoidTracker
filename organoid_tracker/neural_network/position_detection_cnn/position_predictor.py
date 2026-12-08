@@ -375,11 +375,11 @@ class PositionModel(NamedTuple):
 
                         # Check if inside buffer area
                         if (prediction_z < patch.buffer_zyx_px[0] or
-                                prediction_z >= prediction.shape[0] - patch.buffer_zyx_px[0] or
+                                prediction_z >= patch_shape_zyx[0] - patch.buffer_zyx_px[0] or
                                 prediction_y < patch.buffer_zyx_px[1] or
-                                prediction_y >= prediction.shape[1] - patch.buffer_zyx_px[1] or
+                                prediction_y >=  patch_shape_zyx[1] - patch.buffer_zyx_px[1] or
                                 prediction_x < patch.buffer_zyx_px[2] or
-                                prediction_x >= prediction.shape[2] - patch.buffer_zyx_px[2]):
+                                prediction_x >= patch_shape_zyx[2]  - patch.buffer_zyx_px[2]):
                             continue  # Inside buffer, ignore
 
                         # Back to coords of the full image
