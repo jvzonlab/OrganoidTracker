@@ -264,7 +264,7 @@ def _read_axes_info(experiment: Experiment, geff_axes: list[Axis]) -> _AxesInfo:
         # Put all collected info into axes_info
         our_axis_info = our_axes_info.axis(our_axis_type)
         our_axis_info.axis_name = ax.name
-        our_axis_info.scale_factor = scale_factor
+        our_axis_info.scale= scale_factor
         our_axis_info.offset = offset
 
     return our_axes_info
