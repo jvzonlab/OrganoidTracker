@@ -17,7 +17,10 @@ from organoid_tracker.core.experiment import Experiment
 from organoid_tracker.core.image_loader import ImageChannel
 from organoid_tracker.core.images import Images, Image, ImageOffsets
 from organoid_tracker.core.position import Position
+from organoid_tracker.core.position_collection import PositionCollection
+from organoid_tracker.core.resolution import ImageResolution
 from organoid_tracker.image_loading.builtin_merging_image_loaders import ChannelSummingImageLoader
+from organoid_tracker.linking.nearby_position_finder import find_closest_position
 from organoid_tracker.neural_network import image_preloading
 from organoid_tracker.neural_network.image_loading import fill_none_images_with_copies, extract_patch_array
 from organoid_tracker.neural_network.position_detection_cnn.loss_functions import loss, position_precision, \
@@ -332,6 +335,9 @@ class PositionModel(NamedTuple):
                         os.path.join(debug_folder_experiment, f"image_{time_point.time_point_number()}.tif"))
 
                 full_images = dict()
+
+                border_positions = PositionCollection()
+
                 for dt in range(self.time_window[0], self.time_window[1] + 1):
                     time_point_dt = TimePoint(time_point.time_point_number() + dt)
                     full_images[time_point_dt] = image_preloader.get_image(time_point_dt)
@@ -381,6 +387,30 @@ class PositionModel(NamedTuple):
                                 prediction_x < patch.buffer_zyx_px[2] or
                                 prediction_x >= patch_shape_zyx[2]  - patch.buffer_zyx_px[2]):
                             continue  # Inside buffer, ignore
+
+                        # Check if close to other patch
+                        if (prediction_z < patch.buffer_zyx_px[0] + peak_min_distance_px/z_divisor or
+                                prediction_z >= patch_shape_zyx[0] - patch.buffer_zyx_px[0] - peak_min_distance_px/z_divisor or
+                                prediction_y < patch.buffer_zyx_px[1] + peak_min_distance_px or
+                                prediction_y >= patch_shape_zyx[1]  - patch.buffer_zyx_px[1] - peak_min_distance_px or
+                                prediction_x < patch.buffer_zyx_px[2] + peak_min_distance_px or
+                                prediction_x >= patch_shape_zyx[2]  - patch.buffer_zyx_px[2] - peak_min_distance_px):
+
+                            # these positions are defined in pixels at the interpolated prediction scale
+                            full_prediction_z = (prediction_z + patch.scale_factors_zyx[0] * \
+                                                patch.corner_zyx[0])*z_divisor
+                            full_prediction_y = prediction_y  + patch.scale_factors_zyx[1] * \
+                                                patch.corner_zyx[1]
+                            full_prediction_x = prediction_x + patch.scale_factors_zyx[2] * \
+                                                patch.corner_zyx[2]
+
+                            pos = Position(full_prediction_x, full_prediction_y, full_prediction_z, time_point=patch.time_point)
+
+                            if border_positions.has_positions():
+                                closest_pos = find_closest_position(border_positions, around=pos, resolution=ImageResolution(1,1,1,1))
+                                if (pos.distance_squared(closest_pos, resolution= ImageResolution(1,1,1,1)) < 2*peak_min_distance_px**2):
+                                    continue # too close to existing position ignore
+                            border_positions.add(pos)
 
                         # Back to coords of the full image
                         full_image_z = int(prediction_z / patch.scale_factors_zyx[0] + patch.corner_zyx[0])
