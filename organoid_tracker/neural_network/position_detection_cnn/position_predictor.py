@@ -369,7 +369,7 @@ class PositionModel(NamedTuple):
                                                  threshold_abs=threshold, exclude_border=False)
                     for coordinate in coordinates:
                         # Back to coords of the prediction input
-                        prediction_z = coordinate[0] / z_divisor - 1
+                        prediction_z = coordinate[0] / z_divisor
                         prediction_y = coordinate[1]
                         prediction_x = coordinate[2]
 

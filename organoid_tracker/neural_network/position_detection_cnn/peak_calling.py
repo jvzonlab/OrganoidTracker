@@ -21,10 +21,10 @@ def reconstruct_volume(multi_im: ndarray, mid_layers_nb: int) -> Tuple[ndarray, 
         return multi_im, 1  # No need to reconstruct anything
 
     out_img = numpy.zeros(
-        (int(len(multi_im) + mid_layers_nb * (len(multi_im) - 1) + 2 * mid_layers_nb),) + multi_im[0].shape, dtype=
+        (int((len(multi_im)-1)*(mid_layers_nb + 1) + 1),) + multi_im[0].shape, dtype=
         multi_im[0].dtype)
 
-    layer_index = mid_layers_nb + 1
+    layer_index = 0
     orig_index = []
 
     for i in range(len(multi_im) - 1):
@@ -38,5 +38,7 @@ def reconstruct_volume(multi_im: ndarray, mid_layers_nb: int) -> Tuple[ndarray, 
             if t == 0:
                 orig_index.append(layer_index)
             layer_index += 1
+
+    out_img[layer_index] = multi_im[i+1].astype(float)
 
     return out_img, mid_layers_nb + 1
