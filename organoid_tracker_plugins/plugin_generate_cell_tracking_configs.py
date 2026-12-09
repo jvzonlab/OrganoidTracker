@@ -416,7 +416,7 @@ class _TrackingVisualizer(ExitableImageVisualizer):
     links_model_folder: Optional[str] = None
 
     min_quantile: float = 0.01
-    max_quantile: float = 0.99
+    max_quantile: float = 1.00
     xy_scaling: float = 1.0
     z_scaling: float = 1.0
     tophat_mask: int = 0
