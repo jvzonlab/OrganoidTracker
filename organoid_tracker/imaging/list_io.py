@@ -39,6 +39,12 @@ def load_experiment_list_file(open_files_list_file: str, *, load_images: bool = 
                 max_time_point_experiment = min(max_time_point, int(experiment_json["max_time_point"]))
 
             loaded_anything = False
+
+            if load_images and _contains_images(experiment_json):
+                general_image_loader.load_images_from_dictionary(experiment, experiment_json,
+                                                                 min_time_point=min_time_point_experiment, max_time_point=max_time_point_experiment)
+                loaded_anything = True
+
             if "experiment_file" in experiment_json:
                 experiment_file = experiment_json["experiment_file"]
                 if not os.path.isabs(experiment_file):
@@ -47,11 +53,6 @@ def load_experiment_list_file(open_files_list_file: str, *, load_images: bool = 
                     raise ValueError("File \"" + experiment_file + "\" does not exist.")
                 io.load_data_file(experiment_file, experiment=experiment,
                                   min_time_point=min_time_point_experiment, max_time_point=max_time_point_experiment)
-                loaded_anything = True
-
-            if load_images and _contains_images(experiment_json):
-                general_image_loader.load_images_from_dictionary(experiment, experiment_json,
-                                                                 min_time_point=min_time_point_experiment, max_time_point=max_time_point_experiment)
                 loaded_anything = True
 
             if not loaded_anything:
