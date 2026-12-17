@@ -32,6 +32,7 @@ _scale_factor_xy = config.get_or_default("scale_factor_xy", str(1.0), comment="S
 _scale_factor_z = config.get_or_default("scale_factor_z", str(1.0), comment="Scale factor in z direction.", type=config_type_float)
 _intensity_quantile_min = config.get_or_default("intensity_min_quantile", str(0.01), comment="Minimum quantile for intensity normalization. Applied to entire 3D stack of each time point. A value of 0.0 means the minimum intensity is used.", type=config_type_float)
 _intensity_quantile_max = config.get_or_default("intensity_max_quantile", str(1.00), comment="Maximum quantile for intensity normalization. A value of 1.0 means the maximum intensity is used.", type=config_type_float)
+_tophat_mask = config.get_or_default("tophat_mask", str(0), comment="Mask size used for tophat background subtraction. A value of zero means no subtraction will be performed. Currently only affects position detection.", type=config_type_int)
 
 config.save()
 # END OF PARAMETERS
@@ -73,7 +74,8 @@ for experiment_index, experiment in enumerate(list_io.load_experiment_list_file(
     print(f"Working on experiment {experiment_index + 1}: {experiment.name}")
     division_model.predict_divisions(experiment, batch_size=_batch_size, image_channels=_images_channels,
                                      scale_factors_zyx=(_scale_factor_z, _scale_factor_xy, _scale_factor_xy),
-                                     intensity_quantiles=(_intensity_quantile_min, _intensity_quantile_max))
+                                     intensity_quantiles=(_intensity_quantile_min, _intensity_quantile_max),
+                                     tophat_mask = _tophat_mask)
 
     remove_division_oversegmentation(experiment, min_distance_dividing_um=_min_distance_dividing)
 

@@ -4,6 +4,7 @@ from typing import Tuple, NamedTuple, Iterable, List, Set, Callable
 
 import keras
 import numpy
+import scipy.ndimage.filters
 import skimage
 
 from organoid_tracker.core import TimePoint
@@ -28,7 +29,8 @@ def _split_into_patches(image_preloader: ImagePreloader, time_point: TimePoint, 
                         time_window: Tuple[int, int], *,
                         patch_shape_zyx_px: Tuple[int, int, int],
                         scale_factors_zyx: Tuple[float, float, float],
-                        intensity_quantiles: Tuple[float, float]) -> Iterable[_PredictionPatch]:
+                        intensity_quantiles: Tuple[float, float],
+                        tophat_mask: int) -> Iterable[_PredictionPatch]:
     """patch_shape_z needs to match what the model expect, and patch_shape_y and x should be a multiple of 32."""
 
     # Create a dictionary of all full images in the time window
@@ -61,6 +63,15 @@ def _split_into_patches(image_preloader: ImagePreloader, time_point: TimePoint, 
         array -= min_intensity / (max_intensity - min_intensity)
         numpy.clip(array, 0.0, 1.0, out=array)
 
+        # Background subtraction
+        if tophat_mask > 0:
+            background = scipy.ndimage.filters.gaussian_filter(array, (0, 2, 2, 0))
+            background = scipy.ndimage.filters.minimum_filter(background, size=(1, tophat_mask, tophat_mask, 1))
+            background = scipy.ndimage.filters.maximum_filter(background, size=(1, tophat_mask, tophat_mask, 1))
+
+            array = array - background
+            numpy.clip(array, 0.0, 1.0, out=array)
+
         yield _PredictionPatch(array=array, position=position)
 
 
@@ -74,6 +85,7 @@ class DivisionModel(NamedTuple):
     def _iterate_patches(self, image_preloader: ImagePreloader, positions: PositionCollection, *,
                          scale_factors_zyx: Tuple[float, float, float],
                          intensity_quantiles: Tuple[float, float],
+                         tophat_mask: int = 0,
                          progress_callback: Callable[[float], None] = lambda _: None,
                          print_time_points: bool) -> Iterable[_PredictionPatch]:
         first_time_point = positions.first_time_point()
@@ -92,13 +104,15 @@ class DivisionModel(NamedTuple):
             yield from _split_into_patches(image_preloader, time_point, positions_of_time_point, self.time_window,
                                            patch_shape_zyx_px=self.patch_shape_zyx,
                                            scale_factors_zyx=scale_factors_zyx,
-                                           intensity_quantiles=intensity_quantiles)
+                                           intensity_quantiles=intensity_quantiles,
+                                           tophat_mask=tophat_mask)
 
     def predict_divisions(self, experiment: Experiment, *,
                           batch_size: int = 32,
                           image_channels: Set[ImageChannel] = None,
                           scale_factors_zyx: Tuple[float, float, float] = (1.0, 1.0, 1.0),
                           intensity_quantiles: Tuple[float, float] = (0.01, 0.99),
+                          tophat_mask: int = 0,
                           print_time_points: bool = True,
                           progress_callback: Callable[[float], None] = lambda _: None,
                           use_threading: bool = True):
@@ -131,6 +145,7 @@ class DivisionModel(NamedTuple):
             for patch in self._iterate_patches(image_preloader, experiment.positions,
                                                scale_factors_zyx=scale_factors_zyx,
                                                intensity_quantiles=intensity_quantiles,
+                                               tophat_mask=tophat_mask,
                                                progress_callback=progress_callback,
                                                print_time_points=print_time_points):
                 patch_list.append(patch)

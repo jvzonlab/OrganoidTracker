@@ -4,6 +4,7 @@ from typing import NamedTuple, Tuple, Set, List, Iterable, Dict, Callable
 
 import keras
 import numpy
+import scipy.ndimage.filters
 import skimage
 
 from organoid_tracker.core import TimePoint
@@ -41,6 +42,7 @@ class LinkModel(NamedTuple):
                           image_channels: Set[ImageChannel] = None,
                           scale_factors_zyx: Tuple[float, float, float] = (1.0, 1.0, 1.0),
                           intensity_quantiles: Tuple[float, float] = (0.01, 0.99),
+                          tophat_mask: int = 0,
                           print_time_points: bool = True,
                           progress_callback: Callable[[float], None] = lambda _: None,
                           use_threading: bool = True):
@@ -76,6 +78,7 @@ class LinkModel(NamedTuple):
             for patch in self._iterate_patches(image_preloader, experiment.positions, possible_links,
                                                scale_factors_zyx=scale_factors_zyx,
                                                intensity_quantiles=intensity_quantiles,
+                                               tophat_mask = tophat_mask,
                                                progress_callback=progress_callback,
                                                print_time_points=print_time_points):
                 patch_list.append(patch)
@@ -92,6 +95,7 @@ class LinkModel(NamedTuple):
                          *,
                          scale_factors_zyx: Tuple[float, float, float],
                          intensity_quantiles: Tuple[float, float],
+                         tophat_mask: int,
                          progress_callback: Callable[[float], None] = lambda _: None,
                          print_time_points: bool) -> Iterable[_PredictionPatch]:
 
@@ -120,7 +124,8 @@ class LinkModel(NamedTuple):
             yield from _split_into_patches(image_preloader, time_point, links_of_time_point, self.time_window,
                                            patch_shape_zyx_px=self.patch_shape_zyx,
                                            scale_factors_zyx=scale_factors_zyx,
-                                           intensity_quantiles=intensity_quantiles)
+                                           intensity_quantiles=intensity_quantiles,
+                                           tophat_mask=tophat_mask)
 
 
     def _predict_batch(self, experiment: Experiment, patch_list: List[_PredictionPatch]):
@@ -221,7 +226,8 @@ def _split_into_patches(image_preloader: ImagePreloader, time_point: TimePoint, 
                         time_window: Tuple[int, int], *,
                         patch_shape_zyx_px: Tuple[int, int, int],
                         scale_factors_zyx: Tuple[float, float, float],
-                        intensity_quantiles: Tuple[float, float]) -> Iterable[_PredictionPatch]:
+                        intensity_quantiles: Tuple[float, float],
+                        tophat_mask: int) -> Iterable[_PredictionPatch]:
     """patch_shape_z needs to match what the model expect, and patch_shape_y and x should be a multiple of 32."""
 
     # Create a dictionary of all full images in the time window
@@ -246,8 +252,8 @@ def _split_into_patches(image_preloader: ImagePreloader, time_point: TimePoint, 
 
     # Make the patches
     for position_a, position_b in links:
-        patch_array_a = _extract_patch_array_normalized(full_images, position_a, patch_shape_zyx_image_px, min_intensity, max_intensity)
-        patch_array_b = _extract_patch_array_normalized(full_images, position_b, patch_shape_zyx_image_px, min_intensity, max_intensity)
+        patch_array_a = _extract_patch_array_normalized(full_images, position_a, patch_shape_zyx_image_px, min_intensity, max_intensity, tophat_mask)
+        patch_array_b = _extract_patch_array_normalized(full_images, position_b, patch_shape_zyx_image_px, min_intensity, max_intensity, tophat_mask)
 
         # Scale the distances the same as the images
         distance_zyx = (round((position_b.z - position_a.z) * scale_factors_zyx[0]),
@@ -258,7 +264,7 @@ def _split_into_patches(image_preloader: ImagePreloader, time_point: TimePoint, 
 
 
 def _extract_patch_array_normalized(full_images: Dict[TimePoint, Image], position: Position ,patch_shape_zyx_image_px: Tuple[int, int, int],
-                                    min_intensity: float, max_intensity: float) -> numpy.ndarray:
+                                    min_intensity: float, max_intensity: float, tophat_mask: int) -> numpy.ndarray:
     """Extract a normalized patch around the given position from the full images."""
     z_start = int(round(position.z - patch_shape_zyx_image_px[0] / 2))
     y_start = int(round(position.y - patch_shape_zyx_image_px[1] / 2))
@@ -270,5 +276,13 @@ def _extract_patch_array_normalized(full_images: Dict[TimePoint, Image], positio
     array /= (max_intensity - min_intensity)
     array -= min_intensity / (max_intensity - min_intensity)
     numpy.clip(array, 0.0, 1.0, out=array)
+
+    if tophat_mask > 0:
+        background = scipy.ndimage.filters.gaussian_filter(array, (0, 2, 2, 0))
+        background = scipy.ndimage.filters.minimum_filter(background, size=(1, tophat_mask, tophat_mask, 1))
+        background = scipy.ndimage.filters.maximum_filter(background, size=(1, tophat_mask, tophat_mask, 1))
+
+        array = array - background
+        numpy.clip(array, 0.0, 1.0, out=array)
 
     return array

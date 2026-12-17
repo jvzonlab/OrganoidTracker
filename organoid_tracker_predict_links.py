@@ -6,7 +6,7 @@ _keras_environment.activate()
 
 import os
 
-from organoid_tracker.config import ConfigFile, config_type_float
+from organoid_tracker.config import ConfigFile, config_type_float, config_type_int
 from organoid_tracker.imaging import io, list_io
 from organoid_tracker.neural_network.link_detection_cnn.link_predictor import load_link_model
 
@@ -26,6 +26,7 @@ _scale_factor_z = config.get_or_default("scale_factor_z", str(1.0), comment="Sca
 _intensity_quantile_min = config.get_or_default("intensity_min_quantile", str(0.01), comment="Minimum quantile for intensity normalization. Applied to entire 3D stack of each time point. A value of 0.0 means the minimum intensity is used.", type=config_type_float)
 _intensity_quantile_max = config.get_or_default("intensity_max_quantile", str(1.00), comment="Maximum quantile for intensity normalization. A value of 1.0 means the maximum intensity is used.", type=config_type_float)
 _images_channels = {ImageChannel(index_one=int(part)) for part in _channels_str.split(",")}
+_tophat_mask = config.get_or_default("tophat_mask", str(0), comment="Mask size used for tophat background subtraction. A value of zero means no subtraction will be performed. Currently only affects position detection.", type=config_type_int)
 
 config.save()
 # END OF PARAMETERS
@@ -56,7 +57,8 @@ for experiment_index, experiment in enumerate(list_io.load_experiment_list_file(
     link_model.predict_links(experiment, batch_size=_batch_size,
                              image_channels=_images_channels,
                              scale_factors_zyx=(_scale_factor_z, _scale_factor_xy, _scale_factor_xy),
-                             intensity_quantiles=(_intensity_quantile_min, _intensity_quantile_max))
+                             intensity_quantiles=(_intensity_quantile_min, _intensity_quantile_max),
+                             tophat_mask=_tophat_mask)
 
     # Record overlap with old links (if any). Useful for evaluation purposes.
     for position_a, position_b in old_links.find_all_links():
